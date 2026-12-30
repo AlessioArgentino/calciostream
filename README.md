@@ -10,7 +10,7 @@ interamente nostro (`<video>` + hls.js) e riproduce i flussi HLS attraverso un
 proxy same-origin gestito da Express.
 
 - **Stack**: Node.js 20+ · Express · ESM · fetch nativo · hls.js (self-hosted)
-- **Dipendenze npm**: solo `express`
+- **Dipendenze npm**: `express` + `compression` (gzip)
 - **Frontend**: vanilla JS (zero framework), SPA con History API
 - **Stream**: StreamFree (HLS pulito via proxy) + Calcio.ga IT + fonti manuali
 

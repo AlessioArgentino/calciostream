@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { router as competizioniRouter } from './routes/competitions.js';
@@ -59,6 +60,17 @@ export function createApp() {
     });
     next();
   });
+
+  // Compressione gzip per HTML/CSS/JS/JSON (i segmenti video non si toccano)
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req, res) => {
+        if (req.path.startsWith('/api/watch')) return false;
+        return compression.filter(req, res);
+      },
+    })
+  );
 
   // Web app statica
   app.use(express.static(publicDir));
