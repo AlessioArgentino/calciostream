@@ -5,9 +5,12 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
+    "prestart": "node scripts/build-data.mjs",
     "start": "node src/server.js",
+    "predev": "node scripts/build-data.mjs",
     "dev": "node --watch src/server.js",
-    "check": "node --check src/app.js && node --check src/services/streamFree.js && node --check src/services/streamFinder.js && node --check public/app.js"
+    "build:data": "node scripts/build-data.mjs",
+    "check": "node --check src/app.js && node --check src/serverless.js && node --check src/services/streamFree.js && node --check src/services/streamFinder.js && node --check src/services/store.js && node --check public/app.js && node --check scripts/build-data.mjs && node --check worker.js && node --check netlify/functions/api.mjs && node --check \"api/[...path].js\""
   },
   "engines": {
     "node": ">=20"

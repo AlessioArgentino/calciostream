@@ -21,12 +21,22 @@ jobs:
         run: npm ci
 
       - name: Controllo sintassi
+        run: npm run check
+
+      - name: Dati statici + handler serverless (senza rete)
         run: |
-          for f in src/server.js src/app.js src/routes/competitions.js src/routes/matches.js \
-                   src/services/store.js src/services/streamFinder.js src/services/streamFree.js \
-                   src/services/footballData.js public/app.js; do
-            node --check "$f"
-          done
+          npm run build:data
+          node --input-type=module -e "
+            import { handleFetch } from './src/serverless.js';
+            const h = await handleFetch(new Request('http://test/health'));
+            if (h.status !== 200) process.exit(1);
+            const p = await handleFetch(new Request('http://test/api/partite?competizione=serie-a'));
+            const j = await p.json();
+            if (p.status !== 200 || !j.partite || !j.partite.length) process.exit(1);
+            const c = await handleFetch(new Request('http://test/api/competizioni'));
+            if (!(await c.json()).competizioni.length) process.exit(1);
+            console.log('handleFetch OK:', j.totale, 'partite Serie A');
+          "
 
       - name: Smoke test API + web app
         run: |
@@ -41,7 +51,8 @@ jobs:
           curl -sf http://localhost:3100/api/competizioni | grep -q '"competizioni"'
           curl -sf "http://localhost:3100/api/partite?competizione=serie-a" | grep -q '"partite"'
           curl -sf http://localhost:3100/api/partite | grep -q '"totale"'
+          curl -sf http://localhost:3100/data/partite.json | grep -q '"partite"'
           curl -sf http://localhost:3100/partita/qualsiasi | grep -q 'CalcioStream'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3100/api/partite/inesistente)" = "404"
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3100/api/watch/bad_key!/1080p/status)" = "400"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:3100/api/watch/bad_key!/1080p/status')" = "400"
           echo "Smoke test superato"

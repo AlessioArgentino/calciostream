@@ -1,23 +1,23 @@
 // StreamFree — risoluzione HLS "pulita" lato server.
 //
-// Gli embed di StreamFree sono pagine HTML piene di script pubblicitari
-// (popunder, analytics, overlay). Qui NON serviamo più l'embed: estraiamo
-// direttamente la playlist HLS e proxyamo playlist + segmenti attraverso il
-// nostro server, così il frontend riproduce il flusso con un player <video> +
-// hls.js tutto nostro (nessun iframe, nessun pop-up, nessuna pubblicità).
+// Architettura leggera (funziona su hosting gratuiti):
+//   Il nostro server risolve solo i token e riscrive la playlist (1-2 KB).
+//   I segmenti video vengono scaricati dal browser direttamente dal CDN TikTok
+//   (CORS aperto a qualsiasi origine, HTTP/2 ok): nessun byte di video passa
+//   dal nostro server / dalle funzioni serverless.
 //
 // Flusso StreamFree:
-//   1. GET https://strmfree.st/embed/soccer/<stream_key>1080p
+//   1. GET https://strmfree.st/embed/soccer/<stream_key><qualità>
 //      -> HTML con la mappa `const _0x = { "<variant>": {_t,_ta,_e,_s,_sa} }`
 //   2. GET https://strmfree.st/get-stream-key/<stream_key>
 //      -> { server_name: "externalcdn" | "origin" | ..., is_external }
 //   3. GET https://strmfree.st/live-externalcdn/<variant>/index.m3u8?_t=...&_ta=...&_e=...&_s=...&_sa=...
-//      -> playlist con URL TikTok (contenuto WebP) e frammento #sf=<CDN strmfree.st
-//         che serve lo stesso segmento in MPEG-TS puro>
-//   4. I segmenti #sf= richiedono il token della playlist e non hanno CORS:
-//      vanno proxyati dal nostro server.
-
-import { Readable } from 'node:stream';
+//      -> playlist con URL TikTok (CDN con CORS aperto) a cui è aggiunto un
+//         frammento `#sf=...` (CDN strmfree, MPEG-TS puro ma bloccato via
+//         HTTP/2 dai browser).
+//   4. La playlist riscritta usa l'URL TikTok pulito. Il body di quel CDN è un
+//      MPEG-TS con un piccolo wrapper RIFF/WEBP in testa (~42 byte): il custom
+//      loader hls.js in public/app.js lo rimuove lato browser (cleanTsLoader).
 
 export const ORIGIN = 'https://strmfree.st';
 export const UA =
@@ -214,9 +214,10 @@ function playlistUrl(serverName, variant, token) {
 }
 
 /**
- * Riscrive la playlist: ogni segmento diventa il nostro proxy same-origin.
- * Preferisce il frammento `#sf=` (MPEG-TS diretto sul CDN strmfree.st) agli
- * URL TikTok, che incapsulano lo stesso segmento in un contenitore WebP.
+ * Riscrive la playlist: ogni segmento diventa l'URL assoluto del CDN TikTok
+ * (senza il frammento `#sf=`). È il CDN che il browser può scaricare
+ * direttamente (CORS aperto, HTTP/2): il custom loader in public/app.js
+ * rimuove il wrapper WebP per ottenere l'MPEG-TS puro.
  */
 export function rewritePlaylist(text) {
   const lines = text.split(/\r?\n/);
@@ -229,40 +230,16 @@ export function rewritePlaylist(text) {
       out.push(t);
       continue;
     }
-    let target = t;
-    const hashIdx = t.indexOf('#sf=');
-    if (hashIdx !== -1) {
-      try {
-        target = decodeURIComponent(t.slice(hashIdx + 4));
-      } catch {
-        target = t.slice(0, hashIdx);
-      }
-    }
     let abs;
     try {
-      abs = new URL(target, `${ORIGIN}/`).toString();
+      abs = new URL(t.split('#')[0], `${ORIGIN}/`).toString();
     } catch {
-      abs = null;
-    }
-    if (!abs || !isAllowedSegmentUrl(abs)) {
-      // Segmento non proxabile: lo teniamo così com'è (hls.js proverà a caricarlo).
-      out.push(t);
       continue;
     }
-    out.push(`/api/watch/seg?u=${encodeURIComponent(abs)}`);
+    out.push(abs);
     segmenti++;
   }
   return { playlist: `${out.join('\n')}\n`, segmenti };
-}
-
-export function isAllowedSegmentUrl(raw) {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== 'https:') return false;
-    return u.hostname === 'strmfree.st' || u.hostname.endsWith('.strmfree.st');
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -306,41 +283,4 @@ export async function resolvePlaylist(streamKey, quality) {
     out = null;
   }
   return out;
-}
-
-/** Proxy di un segmento MPEG-TS dal CDN strmfree.st (streaming, nessun buffering in RAM). */
-export async function proxySegment(url, res) {
-  if (!isAllowedSegmentUrl(url)) {
-    res.status(400).json({ errore: 'URL segmento non consentito' });
-    return;
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12000);
-  let upstream;
-  try {
-    upstream = await fetch(url, {
-      headers: { 'User-Agent': UA, Referer: `${ORIGIN}/`, Accept: '*/*' },
-      signal: ctrl.signal,
-    });
-  } catch {
-    clearTimeout(timer);
-    res.status(502).json({ errore: 'CDN non raggiungibile' });
-    return;
-  }
-  clearTimeout(timer);
-  if (!upstream.ok || !upstream.body) {
-    res.status(502).json({ errore: `CDN HTTP ${upstream.status}` });
-    return;
-  }
-  res.status(200);
-  res.set('Content-Type', upstream.headers.get('content-type') || 'video/mp2t');
-  const len = upstream.headers.get('content-length');
-  if (len) res.set('Content-Length', len);
-  res.set('Cache-Control', 'no-store');
-  const stream = Readable.fromWeb(upstream.body);
-  stream.on('error', () => res.destroy());
-  res.on('close', () => {
-    if (!stream.destroyed) stream.destroy();
-  });
-  stream.pipe(res);
 }

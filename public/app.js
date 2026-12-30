@@ -187,7 +187,9 @@ async function api(path) {
 
 async function loadData(force = false) {
   if (!force && cache.partite && Date.now() - cache.ts < CACHE_TTL) return cache;
-  const [comp, part] = await Promise.all([api('/api/competizioni'), api('/api/partite')]);
+  // Dati statici generati da scripts/build-data.mjs: nessuna funzione server
+  // necessaria per l'elenco partite (funziona su qualsiasi hosting statico).
+  const [comp, part] = await Promise.all([api('/data/competizioni.json'), api('/data/partite.json')]);
   cache = { competizioni: comp.competizioni || [], partite: part.partite || [], ts: Date.now() };
   return cache;
 }
@@ -756,29 +758,42 @@ async function renderWatch(id, seq) {
     </div>
   </div>`;
 
-  let partita;
-  let streams;
+  // I dati della partita arrivano dal file statico /data/partite.json (nessuna
+  // funzione server necessaria); l'unica chiamata dinamica è la risoluzione
+  // dello stream, che restituisce fonti e qualità disponibili.
+  let streams = null;
+  let streamError = null;
   try {
-    [partita, streams] = await Promise.all([
-      api(`/api/partite/${encodeURIComponent(id)}`),
-      api(`/api/partite/${encodeURIComponent(id)}/stream`),
-      loadData().catch(() => null),
-    ]);
+    streams = await api(`/api/partite/${encodeURIComponent(id)}/stream`);
   } catch (e) {
-    if (seq !== renderSeq) return;
-    if (e.status === 404) {
-      renderNotFound('Partita non trovata', 'Questo match non è nel calendario di CalcioStream.');
-    } else {
+    streamError = e;
+  }
+  await loadData().catch(() => null);
+  if (seq !== renderSeq) return;
+
+  const partita = (cache.partite || []).find((p) => p.id === id) || null;
+  if (!partita) {
+    if (streamError && streamError.status !== 404) {
       main.innerHTML = `<div class="wrap"><div class="empty" style="margin-top:50px">
         <span class="empty-icon">${ICON.ball}</span>
         <h3>Impossibile caricare la partita</h3>
-        <p>${esc(e.message)}</p>
+        <p>${esc(streamError.message)}</p>
         <button class="btn btn-primary btn-sm" type="button" data-action="retry-watch">${ICON.retry}Riprova</button>
       </div></div>`;
+    } else {
+      renderNotFound('Partita non trovata', 'Questo match non è nel calendario di CalcioStream.');
     }
     return;
   }
-  if (seq !== renderSeq) return;
+  if (!streams) {
+    main.innerHTML = `<div class="wrap"><div class="empty" style="margin-top:50px">
+      <span class="empty-icon">${ICON.ball}</span>
+      <h3>Impossibile verificare lo stream</h3>
+      <p>${esc(streamError?.message || 'Errore di rete')}</p>
+      <button class="btn btn-primary btn-sm" type="button" data-action="retry-watch">${ICON.retry}Riprova</button>
+    </div></div>`;
+    return;
+  }
 
   document.title = `${partita.casa} vs ${partita.trasferta} — CalcioStream`;
 
@@ -824,6 +839,54 @@ async function renderWatch(id, seq) {
 /* -------------------------------------------------------------------------- */
 /*  Player HLS custom (nessun iframe, nessun pop-up)                          */
 /* -------------------------------------------------------------------------- */
+
+// I segmenti del CDN TikTok sono MPEG-TS puri preceduti da un piccolo header
+// RIFF/WEBP (~42 byte, non un'immagine reale). Cerchiamo il primo sync byte TS
+// (0x47) che si ripete ogni 188 byte per 4 pacchetti e tagliamo il prefisso,
+// così hls.js riceve MPEG-TS valido. Tutto avviene nel browser: nessun byte di
+// video passa dal nostro server.
+function tsOffsetFromWebp(bytes) {
+  if (bytes.length < 752) return 0;
+  const isRiff = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46; // "RIFF"
+  if (!isRiff) return 0;
+  for (let o = 0; o <= 200 && o + 564 < bytes.length; o++) {
+    if (bytes[o] === 0x47 && bytes[o + 188] === 0x47 && bytes[o + 376] === 0x47 && bytes[o + 564] === 0x47) {
+      return o;
+    }
+  }
+  return 0;
+}
+
+function makeCleanTsLoader() {
+  const Base = window.Hls && Hls.DefaultConfig && Hls.DefaultConfig.loader;
+  if (!Base) return null;
+  return class CleanTsLoader extends Base {
+    load(context, config, callbacks) {
+      const isFragment = Boolean(context && (context.type === 'media-fragment' || context.type === 'fragment'));
+      if (!isFragment || !callbacks || !callbacks.onSuccess) {
+        super.load(context, config, callbacks);
+        return;
+      }
+      const originalOnSuccess = callbacks.onSuccess;
+      const wrapped = {
+        ...callbacks,
+        onSuccess: (response, stats, ctx, networkDetails) => {
+          try {
+            if (response && response.data instanceof ArrayBuffer) {
+              const bytes = new Uint8Array(response.data);
+              const off = tsOffsetFromWebp(bytes);
+              if (off > 0) response.data = bytes.slice(off).buffer;
+            }
+          } catch {
+            /* in caso di dubbio lascia il buffer originale */
+          }
+          originalOnSuccess(response, stats, ctx, networkDetails);
+        },
+      };
+      super.load(context, config, wrapped);
+    }
+  };
+}
 
 function initPlayer(fonte) {
   const shell = $('#playerShell');
@@ -1068,25 +1131,14 @@ function initPlayer(fonte) {
     const url = streamUrl();
 
     if (!window.Hls || !Hls.isSupported()) {
-      // Safari / iOS: HLS nativo
-      video.src = url;
-      const onMeta = () => {
-        if (destroyed) return;
-        setState('buffering');
-        tryPlay();
-      };
-      const onErr = () => {
-        if (destroyed) return;
-        // playlist vuota o stream non ancora attivo: riprova
-        if (state !== 'waiting') setState('waiting');
-        scheduleReload(5000);
-      };
-      video.addEventListener('loadedmetadata', onMeta, { once: true, signal: abort.signal });
-      video.addEventListener('error', onErr, { signal: abort.signal });
-      video.load();
+      // Browser senza MSE / ManagedMediaSource (Safari e iOS molto vecchi):
+      // i segmenti richiedono lo spacchettamento WebP lato browser, quindi
+      // niente fallback nativo: mostriamo un messaggio chiaro.
+      setState('error', 'Player non supportato da questo browser. Aggiorna Safari/iOS oppure usa Chrome, Edge o Firefox.');
       return;
     }
 
+    const CleanTsLoader = makeCleanTsLoader();
     hls = new Hls({
       enableWorker: true,
       lowLatencyMode: false,
@@ -1101,6 +1153,7 @@ function initPlayer(fonte) {
       fragLoadingMaxRetry: 4,
       fragLoadingRetryDelay: 800,
       startLevel: -1,
+      ...(CleanTsLoader ? { loader: CleanTsLoader } : {}),
     });
 
     hls.on(Hls.Events.MANIFEST_PARSED, () => {

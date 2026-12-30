@@ -1,11 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const dataDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
-
-const competizioni = JSON.parse(readFileSync(join(dataDir, 'competizioni.json'), 'utf8'));
-const partiteSeed = JSON.parse(readFileSync(join(dataDir, 'matches.json'), 'utf8'));
+// Dati caricati come moduli JSON: funziona su Node, Vercel, Netlify e bundler edge.
+import competizioni from '../data/competizioni.json' with { type: 'json' };
+import partiteSeed from '../data/matches.json' with { type: 'json' };
 
 // Partite sincronizzate da football-data.org (se FOOTBALL_DATA_KEY è impostato)
 const sincronizzate = new Map();

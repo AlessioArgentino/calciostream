@@ -2,22 +2,15 @@ import express from 'express';
 import compression from 'compression';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { router as competizioniRouter } from './routes/competitions.js';
-import { router as partiteRouter } from './routes/matches.js';
 import { sincronizza } from './services/footballData.js';
-import {
-  EMPTY_PLAYLIST,
-  proxySegment,
-  resolvePlaylist,
-  isStreamKey,
-  isQuality,
-} from './services/streamFree.js';
+import { handleFetch } from './serverless.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(__dirname, '..', 'public');
 
 // Policy stretta: nessun iframe, nessun oggetto, nessuno script di terze parti.
-// Il player (hls.js self-hosted) parla solo con il nostro stesso origin.
+// Il player (hls.js self-hosted) parla con il nostro origin per API/playlist e
+// scarica i segmenti direttamente dal CDN StreamFree (CORS aperto).
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -25,7 +18,7 @@ const CSP = [
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  "connect-src 'self' https://strmfree.st https://*.strmfree.st https://*.tiktok.com",
   "worker-src 'self' blob:",
   "frame-src 'none'",
   "child-src 'none'",
@@ -61,25 +54,13 @@ export function createApp() {
     next();
   });
 
-  // Compressione gzip per HTML/CSS/JS/JSON (i segmenti video non si toccano)
-  app.use(
-    compression({
-      threshold: 1024,
-      filter: (req, res) => {
-        if (req.path.startsWith('/api/watch')) return false;
-        return compression.filter(req, res);
-      },
-    })
-  );
+  // Compressione gzip per HTML/CSS/JS/JSON/playlist (i pochi KB di risposta)
+  app.use(compression({ threshold: 1024 }));
 
-  // Web app statica
+  // Web app statica (include /data/*.json generati da scripts/build-data.mjs)
   app.use(express.static(publicDir));
 
-  app.get('/health', (req, res) => {
-    res.json({ ok: true, timestamp: new Date().toISOString() });
-  });
-
-  // Sincronizzazione manuale da football-data.org (richiede FOOTBALL_DATA_KEY)
+  // Sincronizzazione manuale da football-data.org (solo self-hosting, richiede FOOTBALL_DATA_KEY)
   app.post('/api/sync', async (req, res, next) => {
     try {
       const ris = await sincronizza();
@@ -90,51 +71,27 @@ export function createApp() {
   });
 
   // ---------------------------------------------------------------------
-  // Player HLS pulito (StreamFree): playlist e segmenti via stesso origin.
-  // Nessun iframe, nessuna pagina embed, nessuna pubblicità.
+  // API: stessa logica portabile usata dalle funzioni serverless
+  // (Vercel / Netlify / Cloudflare Workers). Nessun video passa di qui:
+  // il server risolve solo token + playlist (1-2 KB); i segmenti MPEG-TS
+  // vengono scaricati dal browser direttamente dal CDN StreamFree.
   // ---------------------------------------------------------------------
-  app.get('/api/watch/seg', async (req, res) => {
+  app.use(async (req, res, next) => {
+    const isApi = req.path === '/health' || req.path.startsWith('/api/');
+    if (!isApi) return next();
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') return next();
     try {
-      await proxySegment(String(req.query.u || ''), res);
+      const url = new URL(req.originalUrl, `http://${req.headers.host || 'localhost'}`);
+      const request = new Request(url, { method: req.method, headers: req.headers });
+      const response = await handleFetch(request);
+      res.status(response.status);
+      response.headers.forEach((value, key) => res.setHeader(key, value));
+      if (req.method === 'HEAD' || response.status === 204) return res.end();
+      res.send(Buffer.from(await response.arrayBuffer()));
     } catch (e) {
-      if (!res.headersSent) res.status(502).json({ errore: e.message });
-      else res.destroy();
+      next(e);
     }
   });
-
-  app.get('/api/watch/:key/:quality/status', async (req, res) => {
-    const { key, quality } = req.params;
-    if (!isStreamKey(key) || !isQuality(quality)) {
-      return res.status(400).json({ errore: 'Parametri stream non validi' });
-    }
-    res.set('Cache-Control', 'no-store');
-    try {
-      const out = await resolvePlaylist(key, quality);
-      res.json({ attivo: Boolean(out && out.segmenti), qualita: quality });
-    } catch {
-      res.json({ attivo: false, qualita: quality });
-    }
-  });
-
-  app.get('/api/watch/:key/:quality/index.m3u8', async (req, res) => {
-    const { key, quality } = req.params;
-    if (!isStreamKey(key) || !isQuality(quality)) {
-      return res.status(400).json({ errore: 'Parametri stream non validi' });
-    }
-    res.set('Content-Type', 'application/vnd.apple.mpegurl');
-    res.set('Cache-Control', 'no-store');
-    try {
-      const out = await resolvePlaylist(key, quality);
-      if (!out || out.esterna) return res.send(EMPTY_PLAYLIST);
-      res.send(out.playlist);
-    } catch (e) {
-      console.error('watch playlist:', e.message);
-      res.send(EMPTY_PLAYLIST);
-    }
-  });
-
-  app.use('/api/competizioni', competizioniRouter);
-  app.use('/api/partite', partiteRouter);
 
   // 404 per l'API + fallback SPA per il frontend
   app.use((req, res) => {
@@ -147,6 +104,7 @@ export function createApp() {
           'GET /api/partite?competizione=&da=&a=&stato=&q=&limit=',
           'GET /api/partite/:id',
           'GET /api/partite/:id/stream',
+          'GET /api/watch/:key/:quality/status',
           'GET /api/watch/:key/:quality/index.m3u8',
           'POST /api/sync',
         ],

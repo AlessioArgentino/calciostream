@@ -1,0 +1,18 @@
+# Netlify: sito statico (public/) + una funzione per /api/* e /health
+[build]
+  command = "node scripts/build-data.mjs"
+  publish = "public"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/partita/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://strmfree.st https://*.strmfree.st https://*.tiktok.com; worker-src 'self' blob:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "SAMEORIGIN"

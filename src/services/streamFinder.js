@@ -1,14 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import streamSources from '../data/stream-sources.json' with { type: 'json' };
 import { getQualita, QUALITA_ORDINE } from './streamFree.js';
-
-const dataDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
 const cacheSite = new Map(); // siteId -> { ts, dati }
 
 function loadConfig() {
-  return JSON.parse(readFileSync(join(dataDir, 'stream-sources.json'), 'utf8'));
+  return streamSources;
 }
 
 async function fetchConTimeout(url, ms = 8000) {
