@@ -2,8 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "node scripts/build-data.mjs",
-  "outputDirectory": "public",
   "rewrites": [
+    { "source": "/health", "destination": "/api/index?__route=health" },
+    { "source": "/api/:path*", "destination": "/api/index?__route=:path*" },
     { "source": "/partita/:path*", "destination": "/index.html" }
   ],
   "headers": [

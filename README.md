@@ -159,7 +159,7 @@ curl "http://localhost:3000/api/partite/pl-fulham-vs-arsenal-2026-12-30/stream"
 
 ## Deploy online (gratis)
 
-Il progetto include: `vercel.json` + `api/[...path].js` (Vercel),
+Il progetto include: `vercel.json` + `api/index.js` (Vercel),
 `netlify.toml` + `netlify/functions/api.mjs` (Netlify), `worker.js` +
 `wrangler.toml` (Cloudflare Workers), `Dockerfile`, `docker-compose.yml` +
 `Caddyfile`, `render.yaml`, `deploy/cloud-init.yaml` (Oracle), `Procfile`,
@@ -177,12 +177,15 @@ problema (il video non passa dal tuo hosting). Cosa basta:
 | **Oracle Cloud Always Free** | sì (verifica) | VM sempre accesa, 10 TB/mese | ✅ ok (sovradimensionato) |
 | **GitHub Pages** | no | solo file statici: niente `/api/*`, quindi non basta da solo | ❌ |
 
-### Vercel (consigliato, 2 minuti)
+### Vercel (già online: https://calciostream.vercel.app)
+
+Il sito è già online su **https://calciostream.vercel.app** (progetto Vercel `calciostream`).
+Per rifare il deploy da questo repo:
 
 1. Apri **https://vercel.com/new/clone?repository-url=https://github.com/AlessioArgentino/calciostream**
-   (oppure su [vercel.com/new](https://vercel.com/new) importa il repo GitHub).
+   (oppure su [vercel.com/new](https://vercel.com/new) importa il repo GitHub; per l'auto-deploy a ogni push collega il repo dal pannello Vercel con l'account GitHub proprietario).
 2. Lascia le impostazioni rilevate da `vercel.json` (build `node scripts/build-data.mjs`,
-   output `public`, funzione `api/[...path].js`) → **Deploy**.
+   funzione `api/index.js` con rewrite di `/api/*` e `/health`) → **Deploy**.
 3. In alternativa da terminale: `npx vercel --prod`.
 
 ### Netlify (2 minuti)
@@ -268,7 +271,7 @@ Copia `.env.example` in `.env` (o imposta le variabili dalla dashboard):
 │   │   ├── streamFinder.js     fonti: manual + StreamFree + Calcio.ga
 │   │   └── streamFree.js       token + playlist riscritta (segmenti diretti sul CDN)
 │   └── data/                   competizioni.json, matches.json, stream-sources.json
-├── api/[...path].js            Vercel Function (adapter Node → handleFetch)
+├── api/index.js                Vercel Function (adapter Node → handleFetch)
 ├── netlify/functions/api.mjs   Netlify Function (v2)
 ├── worker.js + wrangler.toml   Cloudflare Workers + asset statici
 ├── scripts/build-data.mjs      genera public/data/*.json
