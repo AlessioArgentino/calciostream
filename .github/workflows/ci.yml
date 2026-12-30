@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  smoke:
+    name: Syntax + smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installa dipendenze
+        run: npm ci
+
+      - name: Controllo sintassi
+        run: |
+          for f in src/server.js src/app.js src/routes/competitions.js src/routes/matches.js \
+                   src/services/store.js src/services/streamFinder.js src/services/streamFree.js \
+                   src/services/footballData.js public/app.js; do
+            node --check "$f"
+          done
+
+      - name: Smoke test API + web app
+        run: |
+          PORT=3100 node src/server.js > server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3100/health >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://localhost:3100/health | grep -q '"ok":true'
+          curl -sf http://localhost:3100/api/competizioni | grep -q '"competizioni"'
+          curl -sf "http://localhost:3100/api/partite?competizione=serie-a" | grep -q '"partite"'
+          curl -sf http://localhost:3100/api/partite | grep -q '"totale"'
+          curl -sf http://localhost:3100/partita/qualsiasi | grep -q 'CalcioStream'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3100/api/partite/inesistente)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3100/api/watch/bad_key!/1080p/status)" = "400"
+          echo "Smoke test superato"

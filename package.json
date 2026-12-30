@@ -1,0 +1,18 @@
+{
+  "name": "streaming-calcio-api",
+  "version": "1.0.0",
+  "description": "CalcioStream — web app + API per guardare partite di calcio gratis, con player HLS integrato senza pubblicità né pop-up",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "check": "node --check src/app.js && node --check src/services/streamFree.js && node --check src/services/streamFinder.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

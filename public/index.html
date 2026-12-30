@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#06090c">
+  <meta name="description" content="CalcioStream — guarda gratis Serie A, Champions League, Premier League e molto altro. Player integrato, nessuna pubblicità, nessun pop-up.">
+  <title>CalcioStream — Il calcio live, senza pop-up</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Salta al contenuto</a>
+  <div class="bg-decor" aria-hidden="true"></div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" data-link aria-label="CalcioStream — home">
+        <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true">
+          <defs>
+            <linearGradient id="lg-mark" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3dffa0"/>
+              <stop offset="1" stop-color="#00b39b"/>
+            </linearGradient>
+          </defs>
+          <rect width="44" height="44" rx="13" fill="url(#lg-mark)"/>
+          <path d="M17 13.2v17.6L32 22 17 13.2Z" fill="#04140c"/>
+          <circle cx="35.5" cy="8.5" r="4.6" fill="#d4ff4f" stroke="#06090c" stroke-width="2.2"/>
+        </svg>
+        <span class="brand-name">Calcio<strong>Stream</strong></span>
+      </a>
+
+      <nav class="nav" aria-label="Navigazione principale">
+        <a href="/" data-link class="nav-link" data-nav="home">Partite</a>
+        <a href="/?stato=live" data-link class="nav-link" data-nav="live"><span class="live-dot" aria-hidden="true"></span>Live</a>
+      </nav>
+
+      <form class="search" id="searchForm" role="search" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="searchInput" type="search" placeholder="Cerca squadra…" aria-label="Cerca squadra" maxlength="60" spellcheck="false">
+      </form>
+
+      <div class="api-pill" id="apiStatus" title="Stato API">
+        <span class="api-dot" aria-hidden="true"></span>
+        <span class="api-label">Online</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1"></main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">Calcio<strong>Stream</strong></span>
+        <p class="footer-note">Nessun pop-up. Nessun redirect. Solo calcio.</p>
+      </div>
+      <div class="footer-chips">
+        <span class="fchip">0 pubblicità</span>
+        <span class="fchip">0 pop-up</span>
+        <span class="fchip">Player integrato</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/vendor/hls.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

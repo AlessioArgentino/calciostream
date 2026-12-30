@@ -1,0 +1,13 @@
+# dipendenze
+node_modules/
+
+# segreti / configurazione locale
+.env
+.env.*
+!.env.example
+
+# log e file di sistema
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db

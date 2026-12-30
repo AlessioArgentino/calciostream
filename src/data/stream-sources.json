@@ -1,0 +1,44 @@
+{
+  "_commento": "Configurazione delle fonti degli stream. 'manual' è la fonte più affidabile: incolla qui i link embed dei siti di streaming (per singola partita o per intera competizione). 'sites' viene interrogato via scraping: tipo 'calcioga' usa Calcio.ga IT. 'legaUrls' mappa ogni competizione alla pagina lega di Calcio.ga IT (calendario completo della lega) per trovare le pagine delle partite.",
+  "manual": {
+    "perCompetizione": {
+      "champions-league": [],
+      "serie-a": [],
+      "coppa-italia": [],
+      "premier-league": [],
+      "laliga": [],
+      "bundesliga": [],
+      "ligue-1": [],
+      "eredivisie": [],
+      "liga-portugal": []
+    },
+    "perPartita": {}
+  },
+  "sites": [
+    {
+      "id": "streamfree",
+      "nome": "StreamFree (HLS pulito, gratis)",
+      "tipo": "streamfree",
+      "url": "https://strmfree.pk/api/v1/streams?category=soccer"
+    },
+    {
+      "id": "calcioga-it",
+      "nome": "Calcio.ga IT (pagina della partita)",
+      "tipo": "calcioga",
+      "url": "https://www.calcioga-it.com/"
+    }
+  ],
+  "legaUrls": {
+    "serie-a": "https://www.calcioga-it.com/lega/italy/serie-a",
+    "champions-league": "https://www.calcioga-it.com/lega/europe/champions-league",
+    "coppa-italia": "https://www.calcioga-it.com/lega/italy/coppa-italia",
+    "premier-league": "https://www.calcioga-it.com/lega/england/premier-league",
+    "laliga": "https://www.calcioga-it.com/lega/spain/laliga",
+    "bundesliga": "https://www.calcioga-it.com/lega/germany/bundesliga",
+    "ligue-1": "https://www.calcioga-it.com/lega/france/ligue-1",
+    "eredivisie": "https://www.calcioga-it.com/lega/netherlands/eredivisie",
+    "liga-portugal": "https://www.calcioga-it.com/lega/portugal/liga-portugal"
+  },
+  "maxFontiPerPartita": 8,
+  "cacheMinuti": 10
+}

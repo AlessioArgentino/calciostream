@@ -1,0 +1,19 @@
+# Render Blueprint — deploy one-click da GitHub (https://render.com/docs/blueprint-spec)
+# 1. Pubblica questo repo su GitHub
+# 2. Su Render: New → Blueprint → seleziona il repo → Apply
+services:
+  - type: web
+    name: calciostream
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      # facoltativa: sincronizzazione calendari da football-data.org
+      - key: FOOTBALL_DATA_KEY
+        sync: false
