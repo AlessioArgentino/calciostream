@@ -1,0 +1,10 @@
+# Reverse proxy di CalcioStream.
+# SITE_ADDRESS=:80                      -> HTTP semplice sull'IP pubblico
+# SITE_ADDRESS=tuodominio.it            -> HTTPS automatico (Let's Encrypt)
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	reverse_proxy app:3000
+	header {
+		-Server
+	}
+}

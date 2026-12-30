@@ -1,0 +1,44 @@
+#cloud-config
+# =============================================================================
+# CalcioStream — cloud-init per Oracle Cloud Always Free (Ubuntu 24.04 ARM/x86)
+#
+# Come si usa:
+#  1. Oracle Cloud → Compute → Instances → Create instance
+#     - Shape: VM.Standard.A1.Flex (Ampere ARM, Always Free: 1 OCPU / 6 GB basta)
+#       oppure VM.Standard.E2.1.Micro (AMD, Always Free)
+#     - Image: Ubuntu 24.04 (o 22.04)
+#     - "Add SSH keys": carica la tua chiave
+#     - "Show advanced options" → "Management" → "Initialization script" (cloud-init):
+#         incolla questo file (o caricalo come file)
+#  2. Dopo la creazione, nella subnet della VCN aggiungi una regola di ingresso
+#     (Security List): sorgente 0.0.0.0/0, TCP, porte 80 e 443.
+#  3. Apri http://<IP-pubblico-della-VM> — al primo avvio il servizio parte da solo
+#     (attendi ~1-2 minuti dalla creazione).
+#
+# Per HTTPS con un dominio: punta l'A record al tuo IP, poi sulla VM:
+#   cd /opt/calciostream && echo "SITE_ADDRESS=tuodominio.it" > .env && docker compose up -d
+# =============================================================================
+
+package_update: true
+package_upgrade: false
+packages:
+  - git
+  - curl
+  - ca-certificates
+
+runcmd:
+  # 1) Docker + plugin compose (script ufficiale)
+  - [bash, -c, "curl -fsSL https://get.docker.com | sh"]
+
+  # 2) Codice del progetto
+  - [bash, -c, "git clone --depth 1 https://github.com/AlessioArgentino/calciostream.git /opt/calciostream 2>/dev/null || true"]
+
+  # 3) Avvio dello stack (app + Caddy reverse proxy, porta 80 di default)
+  - [bash, -c, "cd /opt/calciostream && [ -f .env ] || echo 'SITE_ADDRESS=:80' > .env; docker compose up -d --build"]
+
+  # 4) Firewall locale (le immagini Ubuntu Oracle bloccano tutto tranne la 22)
+  - [bash, -c, "iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT 2>/dev/null || true"]
+  - [bash, -c, "iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT 2>/dev/null || true"]
+  - [bash, -c, "netfilter-persistent save 2>/dev/null || true"]
+
+final_message: "CalcioStream pronto: apri http://<IP-pubblico> (il primo avvio puo' richiedere 1-2 minuti)"

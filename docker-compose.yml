@@ -1,0 +1,45 @@
+# CalcioStream — stack self-hosting (VPS / Oracle Cloud Always Free / casa)
+#
+#   docker compose up -d --build
+#   -> http://IP-del-server            (senza dominio, HTTP sulla porta 80)
+#
+# Con un dominio (A record -> IP del server) imposta SITE_ADDRESS nel file .env:
+#   SITE_ADDRESS=calciostream.tuodominio.it
+# Caddy ottiene e rinnova automaticamente il certificato HTTPS (porte 80/443).
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      HOST: 0.0.0.0
+      # FOOTBALL_DATA_KEY: ${FOOTBALL_DATA_KEY:-}
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

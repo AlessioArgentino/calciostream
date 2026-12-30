@@ -132,44 +132,86 @@ curl "http://localhost:3000/api/partite/pl-fulham-vs-arsenal-2026-12-30/stream"
 
 ## Deploy online
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/AlessioArgentino/calciostream)
+
 Il progetto è pronto per qualsiasi piattaforma Node o container. File inclusi:
-`Dockerfile`, `render.yaml`, `Procfile`, `.github/workflows/ci.yml`.
+`Dockerfile`, `docker-compose.yml`, `Caddyfile`, `render.yaml`, `Procfile`,
+`deploy/cloud-init.yaml`, `.github/workflows/ci.yml`.
 
-### Render (consigliato, gratis, collegato a GitHub)
+### Quanto costa "gratis senza limiti"?
 
-1. Pubblica il repo su GitHub (vedi sotto).
-2. Su [render.com](https://render.com): **New → Blueprint** → scegli il repo.
-   Render legge `render.yaml` e crea il servizio `calciostream` (piano free,
-   health check `/health`, deploy automatico a ogni push).
+Non esiste un hosting gratuito senza alcun limite, tanto meno per il video:
+a 1080p ogni spettatore consuma ~8–10 Mbps, cioè **~4–4,5 GB/ora** che passano
+dal server. Detto questo, per uso personale ci sono opzioni gratuite con margini
+enormi:
+
+| Piattaforma | Costo | Limiti reali | Video 1080p |
+|---|---|---|---|
+| **Oracle Cloud Always Free** | 0 € per sempre (serve carta per la verifica) | 2 OCPU / 12 GB RAM ARM + 2 micro AMD, **10 TB/mese di traffico in uscita**, VM sempre accesa | ~2.000 ore/mese ✅ |
+| **Render free** | 0 € (nessuna carta) | 512 MB RAM, 100 GB/mese, sleep dopo 15 min di inattività | ~22 ore/mese |
+| **Railway / Fly.io / Koyeb** | trial o crediti | credito iniziale, poi a consumo | limitato |
+| **Hugging Face Spaces (Docker)** | 0 € | 2 vCPU / 16 GB, sleep dopo inattività; pensato per demo, verifica i ToS | demo |
+| **Cloudflare Workers** | 0 € | 100k richieste/giorno, richiede riscrittura su Workers; piano free non pensato per il video | sconsigliato |
+| **PC di casa + Cloudflare Tunnel** | 0 € | nessun costo, ma il PC deve restare acceso | illimitato (la tua rete) |
+
+**Scelta consigliata:** Render per partire in 2 minuti senza carta; **Oracle
+Cloud Always Free** se vuoi una macchina sempre accesa con 10 TB/mese (di fatto
+"senza limiti" per uso personale).
+
+### Render (2 minuti, collegato a GitHub)
+
+1. Clicca **Deploy to Render** (o apri
+   `https://render.com/deploy?repo=https://github.com/AlessioArgentino/calciostream`).
+2. Accedi con GitHub, scegli il nome del servizio e conferma: Render legge
+   `render.yaml` e crea `calciostream` (piano free, health check `/health`,
+   deploy automatico a ogni push).
 3. In alternativa manuale: **New → Web Service** → build `npm ci --omit=dev`,
    start `npm start`.
 
-> Nota piano free Render: il servizio va in sleep dopo 15 min senza traffico e
-> riparte alla prima richiesta (qualche secondo).
+> Piano free Render: il servizio va in sleep dopo 15 min senza traffico e
+> riparte alla prima richiesta (qualche secondo). Un cron/ping esterno ogni
+> 10 minuti (es. UptimeRobot gratuito) lo tiene sveglio.
 
-### Railway
+### Oracle Cloud Always Free (sempre acceso, 10 TB/mese)
 
-[railway.app](https://railway.app) → **New Project → Deploy from GitHub repo**:
-Railway rileva il `Dockerfile` (o Nixpacks) e imposta `PORT` da solo.
+1. Crea un account su [oracle.com/cloud/free](https://www.oracle.com/cloud/free/)
+   (carta di credito solo per la verifica, nessun addebito per le risorse Always Free).
+2. **Compute → Instances → Create instance**:
+   - Shape: `VM.Standard.A1.Flex` (Ampere ARM) — 1 OCPU / 6 GB sono più che
+     sufficienti (Always Free arriva fino a 2 OCPU / 12 GB), oppure
+     `VM.Standard.E2.1.Micro`;
+   - Image: **Ubuntu 24.04**;
+   - carica la tua chiave SSH;
+   - in **Show advanced options → Management → Initialization script**
+     incolla il contenuto di [`deploy/cloud-init.yaml`](deploy/cloud-init.yaml).
+3. Nella subnet della VCN aggiungi una **Security List / Network Security Group**
+   con ingresso `0.0.0.0/0` TCP porte **80** e **443**.
+4. Dopo 1–2 minuti apri `http://<IP-pubblico-della-VM>`: Docker, l'app e Caddy
+   (reverse proxy) sono già partiti.
+5. Per il dominio: punta un record `A` all'IP e sulla VM esegui
+   `cd /opt/calciostream && echo "SITE_ADDRESS=tuodominio.it" > .env && docker compose up -d`
+   → Caddy emette il certificato HTTPS da solo.
 
-### Fly.io
+### Docker Compose / VPS / casa
 
 ```bash
-fly launch --now        # usa il Dockerfile e crea fly.toml
-fly status
+git clone https://github.com/AlessioArgentino/calciostream.git && cd calciostream
+docker compose up -d --build      # app + Caddy su http://<IP> (porta 80)
 ```
 
-### Docker / VPS
+Con un dominio basta creare `.env` con `SITE_ADDRESS=calciostream.tuodominio.it`
+(HTTPS automatico). Senza Caddy, in alternativa:
 
 ```bash
 docker build -t calciostream .
 docker run -d --name calciostream -p 3000:3000 -e PORT=3000 calciostream
 ```
 
-Su un VPS con Nginx/Caddy davanti: fai il reverse proxy verso
-`http://127.0.0.1:3000` (Caddy gestisce HTTPS in automatico). Il proxy dei
-segmenti funziona anche dietro HTTPS perché il browser parla solo con il tuo
-dominio. Apri la porta 80/443, non la 3000.
+### Railway / Fly.io
+
+- **Railway**: [railway.app](https://railway.app) → *New Project → Deploy from
+  GitHub repo* (rileva il `Dockerfile`).
+- **Fly.io**: `fly launch --now` (usa il Dockerfile), poi `fly status`.
 
 ### GitHub
 
@@ -221,7 +263,10 @@ Copia `.env.example` in `.env` (o imposta le variabili dalla dashboard):
 │       ├── matches.json    partite reali stagione 2026/27
 │       └── stream-sources.json
 ├── Dockerfile
-├── render.yaml
+├── docker-compose.yml      stack self-hosting (app + Caddy)
+├── Caddyfile               reverse proxy HTTPS/HTTP
+├── render.yaml             Render Blueprint (deploy one-click)
+├── deploy/cloud-init.yaml  script per Oracle Cloud Always Free
 ├── Procfile
 ├── .github/workflows/ci.yml
 └── README.md
